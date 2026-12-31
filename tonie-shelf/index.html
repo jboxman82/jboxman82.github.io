@@ -45,7 +45,18 @@ ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;
 li+li{border-top:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:.8rem;width:100%;min-height:56px;padding:.45rem .9rem;text-align:left}
 .row span:last-child{overflow-wrap:anywhere}
-.row[aria-pressed=true]{background:color-mix(in srgb,var(--sun) 28%,var(--card));font-weight:700}
+li:has(.row[aria-pressed=true]){background:color-mix(in srgb,var(--sun) 28%,var(--card))}
+.row[aria-pressed=true]{font-weight:700}
+.star{flex:none;width:52px;min-height:56px;display:grid;place-items:center;color:var(--soft)}
+.star svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.star[aria-pressed=true] svg{fill:var(--sun);stroke:color-mix(in srgb,var(--sun) 65%,#5a3a00)}
+.pick .star{margin-left:auto;color:var(--bar-soft)}
+li{display:flex;align-items:stretch}
+.favs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem}
+.slot{display:flex;flex-direction:column;align-items:center;gap:.25rem;min-height:92px;padding:.5rem .2rem .35rem;border-radius:14px;background:var(--card);font-size:.74rem;line-height:1.2;text-align:center}
+.slot span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;max-width:100%}
+.slot[aria-pressed=true]{background:color-mix(in srgb,var(--sun) 28%,var(--card));font-weight:700}
+.slot.free{justify-content:center;background:none;border:2px dashed var(--line);color:var(--soft);font-size:1.3rem}
 .peg{flex:none;width:34px;height:38px}
 .empty{padding:2.5rem 1rem;text-align:center;color:var(--soft)}
 .dock{position:fixed;inset:auto 0 0;z-index:5;background:var(--bar);color:var(--bar-ink);border-radius:22px 22px 0 0;padding:.9rem 0 max(.9rem,env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(20,8,40,.22)}
@@ -84,10 +95,11 @@ pre{max-height:32vh;overflow:auto;margin:.8rem 0;padding:.7rem;border-radius:12p
 <main class="wrap">
   <div id="note" class="note" role="alert" hidden></div>
   <div class="meta"><span id="count">Loading the catalogue…</span><button id="more" class="link">Settings</button></div>
+  <div id="favbox"><h2>Favorites <small id="favn"></small></h2><div id="favs" class="favs"></div></div>
   <div id="list"></div>
 </main>
 <div id="dock" class="dock"><div class="wrap">
-  <div class="pick"><span id="dpeg"></span><div><b id="dname">Pick a Tonie</b><p id="dstat" role="status">Tap one in the list to put it here.</p></div></div>
+  <div class="pick"><span id="dpeg"></span><div><b id="dname">Pick a Tonie</b><p id="dstat" role="status">Tap one in the list to put it here.</p></div><button id="dstar" class="star" hidden></button></div>
   <div class="acts"><button id="again" class="alt" hidden>Lift &amp; replace</button><button id="stop" class="alt" hidden>Stop</button><button id="go" class="go" disabled>Start emulating</button></div>
 </div></div>
 <dialog id="dlg">
@@ -273,6 +285,8 @@ const INDEX=RAW+'L480/tonies/HEAD/data/tonies.json';
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('shelf.'+k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem('shelf.'+k,JSON.stringify(v));}catch{}}};
 let all=[],chosen=null,playing=null,pm3=null,busy=false,layout=0,lock=null;
 let recent=store.get('recent',[]);
+const SPOTS=15;
+let favs=Array.from({length:SPOTS},(_,i)=>store.get('favs',[])[i]||null);
 const lines=[];
 function log(s){lines.push(new Date().toTimeString().slice(0,8)+'  '+s);if(lines.length>300)lines.shift();$('log').textContent=lines.join('\n');}
 function fail(e){const m=e&&e.message||String(e);log('Error: '+m);$('note').textContent=m;$('note').hidden=false;scrollTo({top:0});}
@@ -289,7 +303,45 @@ function peg(id){ // a plain peg figure, coloured from the name
   return s;
 }
 
+function star(t,b=document.createElement('button')){
+  const on=favs.some(f=>f?.id===t.id);
+  if(!b.firstChild){
+    const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');
+    s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');
+    p.setAttribute('d','M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z');s.append(p);b.append(s);
+  }
+  b.className='star';b.dataset.star=t.id;b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Favorite '+t.name);
+  b.onclick=()=>toggleFav(t);return b;
+}
+const slim=({id,name,series,language,path,text})=>({id,name,series,language,path,text});
+function saveFavs(){
+  store.set('favs',favs);showFavs();dock();
+  document.querySelectorAll('#list [data-star]').forEach(b=>b.setAttribute('aria-pressed',favs.some(f=>f?.id===b.dataset.star)));
+}
+function toggleFav(t){
+  $('note').hidden=true;
+  const at=favs.findIndex(f=>f?.id===t.id),free=favs.indexOf(null);
+  if(at>=0)favs[at]=null;
+  else if(free>=0)favs[free]=slim(t);
+  else return fail(new Error('All '+SPOTS+' favorite spots are full. Tap the star on a favorite to free one up.'));
+  saveFavs();
+}
+function showFavs(){
+  $('favbox').hidden=!!$('q').value.trim();
+  $('favn').textContent=favs.filter(Boolean).length+' of '+SPOTS;
+  $('favs').replaceChildren(...favs.map((f,i)=>{
+    const b=document.createElement('button');b.className='slot';
+    if(f){const n=document.createElement('span');n.textContent=f.name;b.dataset.id=f.id;b.setAttribute('aria-pressed',chosen?.id===f.id);b.append(peg(f.id),n);b.onclick=()=>choose(f);}
+    else{b.classList.add('free');b.textContent='+';b.setAttribute('aria-label','Empty favorite spot '+(i+1));
+      b.onclick=()=>{ // put the chosen Tonie here, moving it if it already has a spot
+        if(!chosen)return dock('Pick a Tonie first, then tap an empty spot.');
+        favs=favs.map(x=>x?.id===chosen.id?null:x);favs[i]=slim(chosen);saveFavs();};}
+    return b;
+  }));
+}
+
 function render(){
+  showFavs();
   const words=fold($('q').value).split(/\s+/).filter(Boolean),lang=$('lang').value;
   const hit=t=>(!lang||t.language===lang)&&words.every(w=>t.key.includes(w));
   const found=all.filter(hit),groups=new Map();
@@ -303,7 +355,7 @@ function render(){
     for(const t of items){
       const li=document.createElement('li'),b=document.createElement('button'),s=document.createElement('span');
       b.className='row';b.dataset.id=t.id;b.setAttribute('aria-pressed',chosen?.id===t.id);
-      s.textContent=t.name;b.append(peg(t.id),s);b.onclick=()=>choose(t);li.append(b);ul.append(li);
+      s.textContent=t.name;b.append(peg(t.id),s);b.onclick=()=>choose(t);li.append(b,star(t));ul.append(li);
     }
     sec.append(h,ul);out.append(sec);
   }
@@ -311,12 +363,13 @@ function render(){
   $('list').replaceChildren(out);
   if(all.length)$('count').textContent=found.length+(found.length===1?' Tonie':' Tonies');
 }
-function choose(t){chosen=t;$('note').hidden=true;document.querySelectorAll('.row').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===t.id));dock();}
+function choose(t){chosen=t;$('note').hidden=true;document.querySelectorAll('.row,.slot[data-id]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===t.id));dock();}
 function dock(msg){
   const on=!!pm3,live=!!playing,same=live&&chosen?.id===playing.id;
   $('dock').classList.toggle('live',same);
   $('conn').classList.toggle('on',on);$('conn').querySelector('span').textContent=on?'Connected':'Connect';$('conn').disabled=busy;
   $('dpeg').replaceChildren(...(chosen?[peg(chosen.id)]:[]));
+  $('dstar').hidden=!chosen;if(chosen)star(chosen,$('dstar'));
   $('dname').textContent=chosen?chosen.name:'Pick a Tonie';
   $('dstat').textContent=msg||(!chosen?'Tap one in the list to put it here.':same?'Emulating. Hold the antenna on top of the box.':live?'Still emulating '+playing.name:on?'Ready':'Plug in the Proxmark3 to start.');
   $('go').hidden=same;$('go').disabled=busy||!chosen;
@@ -422,7 +475,7 @@ $('imp').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;$('dlg').close();try{const text=await f.text();parseNfc(text);choose({id:'file:'+f.name+Date.now(),name:f.name.replace(/\.nfc$/i,''),series:'',language:'',text});}catch(e){fail(e);}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&playing)awake(true);});
 if(navigator.usb)navigator.usb.addEventListener('disconnect',e=>{if(pm3&&pm3.link.dev===e.device)pm3.die();});
-dock();catalogue();
+showFavs();dock();catalogue();
 run(async()=>{try{await connect(true);}catch(e){log('Not connected yet: '+e.message);}});
 </script>
 </body>
