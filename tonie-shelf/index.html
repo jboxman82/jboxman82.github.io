@@ -58,7 +58,8 @@ li{display:flex;align-items:stretch}
 .slot[aria-pressed=true]{background:color-mix(in srgb,var(--sun) 28%,var(--card));font-weight:700}
 .slot.free{justify-content:center;background:none;border:2px dashed var(--line);color:var(--soft);font-size:1.3rem}
 .peg{flex:none;width:34px;height:38px}
-.pic{flex:none;width:52px;height:52px;object-fit:contain;border-radius:8px;background:#fff}
+.pic{flex:none;width:52px;height:52px;object-fit:cover;border-radius:8px;background:#fff}
+.pic.pad{object-view-box:inset(14%)}
 .row .peg{margin:0 9px}
 .slot .pic{width:100%;max-width:58px;height:54px}
 .slot .peg{height:54px}
@@ -305,7 +306,7 @@ function thumb(u){
 }
 function art(id){
   const u=pics[id];if(!u)return peg(id);
-  const i=new Image();i.className='pic';i.alt='';i.loading='lazy';i.decoding='async';i.referrerPolicy='no-referrer';
+  const i=new Image();i.className=u.includes('PLPTB2MainImage')?'pic pad':'pic';i.alt='';i.loading='lazy';i.decoding='async';i.referrerPolicy='no-referrer';
   i.onerror=()=>i.replaceWith(peg(id));i.src=thumb(u);return i;
 }
 function peg(id){ // stand-in when there is no picture: a plain peg figure, coloured from the name
