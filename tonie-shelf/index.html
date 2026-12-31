@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#2a1c40">
+<title>Shelf: Tonie emulator for Proxmark3</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a1c40'/%3E%3Ccircle cx='16' cy='11' r='5' fill='%23ffc933'/%3E%3Cpath d='M8 26c0-6 3-9 8-9s8 3 8 9z' fill='%23ffc933'/%3E%3C/svg%3E">
+<style>
+:root{
+  --ground:#eeebf4; --card:#fff; --ink:#2a1c40; --soft:#675a7c; --line:#d9d2e5;
+  --bar:#2a1c40; --bar-ink:#fff; --bar-soft:#c0b4d4;
+  --sun:#ffc933; --sun-ink:#2a1c40; --live:#0b7a55; --bad:#b3261e; --bad-bg:#fbe7e5;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ground:#171021; --card:#231932; --ink:#f3eefb; --soft:#b3a6c8; --line:#3a2d50;
+  --bar:#33244c; --live:#58d6a6; --bad:#ffb4ab; --bad-bg:#4a1d1a;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;padding-bottom:13rem}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:44rem;margin:0 auto;padding:0 1rem}
+header{background:var(--bar);color:var(--bar-ink);padding:max(.9rem,env(safe-area-inset-top)) 0 1rem}
+.top{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+h1{font-size:1.35rem;margin:0;font-weight:800;letter-spacing:-.01em}
+.chip{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .95rem;border-radius:99px;background:rgba(255,255,255,.13);font-weight:650}
+.chip i{width:.65rem;height:.65rem;border-radius:50%;border:2px solid var(--bar-soft)}
+.chip.on i{background:#58d6a6;border-color:#58d6a6}
+.search{display:flex;gap:.5rem;margin-top:.8rem}
+.search input{flex:1;min-width:0;min-height:48px;border:0;border-radius:14px;padding:0 1rem;background:var(--card);color:var(--ink)}
+.search select{min-height:48px;max-width:8.5rem;border:0;border-radius:14px;padding:0 .6rem;background:var(--card);color:var(--ink)}
+.note{margin:1rem 0 0;padding:.8rem 1rem;border-radius:14px;background:var(--bad-bg);color:var(--bad);white-space:pre-line}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:.8rem 0 0;color:var(--soft);font-size:.9rem}
+.link{min-height:44px;padding:0 .25rem;text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+section{content-visibility:auto;contain-intrinsic-size:auto 220px}
+h2{margin:1.3rem 0 .45rem;font-size:.98rem;font-weight:750}
+h2 small{font-weight:500;color:var(--soft)}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;overflow:hidden}
+li+li{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:.8rem;width:100%;min-height:56px;padding:.45rem .9rem;text-align:left}
+.row span:last-child{overflow-wrap:anywhere}
+.row[aria-pressed=true]{background:color-mix(in srgb,var(--sun) 28%,var(--card));font-weight:700}
+.peg{flex:none;width:34px;height:38px}
+.empty{padding:2.5rem 1rem;text-align:center;color:var(--soft)}
+.dock{position:fixed;inset:auto 0 0;z-index:5;background:var(--bar);color:var(--bar-ink);border-radius:22px 22px 0 0;padding:.9rem 0 max(.9rem,env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(20,8,40,.22)}
+.pick{display:flex;align-items:center;gap:.85rem;min-height:52px}
+.pick .peg{width:44px;height:50px}
+.pick div{min-width:0}
+.pick b{display:block;font-size:1.1rem;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick p{margin:.1rem 0 0;color:var(--bar-soft);font-size:.9rem}
+.acts{display:flex;gap:.6rem;margin-top:.7rem}
+.go,.alt{min-height:54px;border-radius:16px;font-weight:750;padding:0 1.1rem}
+.go{flex:1;background:var(--sun);color:var(--sun-ink)}
+.go:disabled{opacity:.45;cursor:default}
+.alt{background:rgba(255,255,255,.14)}
+.live .pick .peg{animation:hop 1.6s ease-in-out infinite}
+@keyframes hop{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.live .pick .peg{animation:none}}
+dialog{width:min(92vw,34rem);max-height:86vh;border:0;border-radius:20px;padding:1.2rem;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(20,8,40,.55)}
+dialog h2{margin:0 0 .6rem;font-size:1.15rem}
+dialog label{display:block;margin:.8rem 0 .3rem;font-weight:650}
+dialog select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 .7rem;background:var(--card)}
+dialog p{margin:.4rem 0;color:var(--soft);font-size:.92rem}
+pre{max-height:32vh;overflow:auto;margin:.8rem 0;padding:.7rem;border-radius:12px;background:var(--ground);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.btns{display:flex;flex-wrap:wrap;gap:.6rem}
+.btns button{flex:1;min-height:48px;border-radius:14px;background:var(--ground);font-weight:650;padding:0 .8rem}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top"><h1>Shelf</h1><button id="conn" class="chip"><i></i><span>Connect</span></button></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Find a Tonie" aria-label="Find a Tonie" autocomplete="off">
+    <select id="lang" aria-label="Language"></select>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="note" class="note" role="alert" hidden></div>
+  <div class="meta"><span id="count">Loading the catalogue…</span><button id="more" class="link">Settings</button></div>
+  <div id="list"></div>
+</main>
+<div id="dock" class="dock"><div class="wrap">
+  <div class="pick"><span id="dpeg"></span><div><b id="dname">Pick a Tonie</b><p id="dstat" role="status">Tap one in the list to put it here.</p></div></div>
+  <div class="acts"><button id="again" class="alt" hidden>Lift &amp; replace</button><button id="stop" class="alt" hidden>Stop</button><button id="go" class="go" disabled>Start emulating</button></div>
+</div></div>
+<dialog id="dlg">
+  <h2>Settings</h2>
+  <label for="mode">USB connection</label>
+  <select id="mode"><option value="auto">Automatic</option><option value="usb">WebUSB (Android)</option><option value="serial">Web Serial (computers)</option></select>
+  <p>If connecting fails, try the other option.</p>
+  <label for="layout">Firmware memory layout</label>
+  <select id="layout"><option value="auto">Detect automatically</option><option value="4">Older: before 29 Aug 2026</option><option value="5">Newer: 29 Aug 2026 onward</option></select>
+  <p id="fw">No Proxmark3 connected.</p>
+  <pre id="log" tabindex="0" aria-label="Log"></pre>
+  <div class="btns"><button id="imp">Open .nfc file</button><button id="refresh">Refresh catalogue</button><button id="copy">Copy log</button><button id="close">Close</button></div>
+  <input id="file" type="file" hidden>
+</dialog>
+
+<script>
+'use strict';
+/* ---------- Proxmark3 protocol (Iceman firmware, NG frames) ---------- */
+const CMD={DEBUG:0x0100,VERSION:0x0107,PING:0x0109,BREAK:0x0118,SIM:0x0311,CLEAR:0x0330,SET:0x0331,GET:0x0332};
+const OK=0, EINVARG=-2;
+const FILTERS=[{v:0x9ac4,p:0x4b8f},{v:0x502d,p:0x502d},{v:0x2d2d,p:0x504d}];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+
+function frame(cmd,data=new Uint8Array()){
+  const f=new Uint8Array(10+data.length),d=new DataView(f.buffer);
+  d.setUint32(0,0x61334d50,true);              // "PM3a"
+  d.setUint16(4,data.length|0x8000,true);      // 15-bit length + NG flag
+  d.setUint16(6,cmd,true);
+  f.set(data,8);
+  d.setUint16(8+data.length,0x3361,true);      // "a3": no CRC over USB
+  return f;
+}
+
+class UsbLink{
+  static async known(){return (await navigator.usb.getDevices()).find(d=>FILTERS.some(f=>f.v===d.vendorId&&f.p===d.productId));}
+  static ask(){return navigator.usb.requestDevice({filters:FILTERS.map(f=>({vendorId:f.v,productId:f.p}))});}
+  constructor(dev){this.dev=dev;}
+  async open(){
+    const d=this.dev;
+    await d.open();
+    if(!d.configuration) await d.selectConfiguration(1);
+    const has=c=>d.configuration.interfaces.find(i=>i.alternates[0].interfaceClass===c);
+    const ctl=has(2),dat=has(10);
+    if(!dat) throw new Error('This USB device has no serial data interface.');
+    await d.claimInterface(dat.interfaceNumber);
+    const eps=dat.alternates[0].endpoints;
+    this.i=eps.find(e=>e.direction==='in'); this.o=eps.find(e=>e.direction==='out');
+    if(ctl) try{
+      await d.claimInterface(ctl.interfaceNumber);
+      await d.controlTransferOut({requestType:'class',recipient:'interface',request:0x22,value:3,index:ctl.interfaceNumber}); // DTR+RTS
+    }catch(e){log('Control line setup skipped: '+e.message);}
+  }
+  // One packet per read: the firmware need not end a reply with a short packet.
+  async read(){
+    const r=await this.dev.transferIn(this.i.endpointNumber,this.i.packetSize);
+    if(r.status==='stall'){await this.dev.clearHalt('in',this.i.endpointNumber);return new Uint8Array();}
+    return new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);
+  }
+  async write(b){const r=await this.dev.transferOut(this.o.endpointNumber,b);if(r.status!=='ok')throw new Error('USB write failed: '+r.status);}
+  async close(){try{await this.dev.close();}catch{}}
+}
+class SerialLink{
+  static async known(){return (await navigator.serial.getPorts()).find(p=>{const i=p.getInfo();return FILTERS.some(f=>f.v===i.usbVendorId&&f.p===i.usbProductId);});}
+  static ask(){return navigator.serial.requestPort({filters:FILTERS.map(f=>({usbVendorId:f.v,usbProductId:f.p}))});}
+  constructor(port){this.dev=port;}
+  async open(){await this.dev.open({baudRate:115200,bufferSize:4096});this.r=this.dev.readable.getReader();this.w=this.dev.writable.getWriter();}
+  async read(){const {value,done}=await this.r.read();if(done)throw new Error('Serial port closed');return value;}
+  write(b){return this.w.write(b);}
+  async close(){try{await this.r.cancel();this.r.releaseLock();}catch{} try{this.w.releaseLock();await this.dev.close();}catch{}}
+}
+
+class Pm3{
+  constructor(link){this.link=link;this.buf=new Uint8Array();this.waits=[];this.alive=true;this.onclose=()=>{};}
+  async open(){await this.link.open();this.pump();}
+  async pump(){
+    try{while(this.alive){const c=await this.link.read();if(c.length){const n=new Uint8Array(this.buf.length+c.length);n.set(this.buf);n.set(c,this.buf.length);this.buf=n;this.parse();}}}
+    catch(e){if(this.alive){log('Connection lost: '+e.message);this.die();}}
+  }
+  die(){if(!this.alive)return;this.alive=false;for(const w of this.waits.splice(0))w.done(null);this.link.close();this.onclose();}
+  parse(){
+    for(;;){
+      const b=this.buf; let s=0;
+      while(s+4<=b.length&&!(b[s]===0x50&&b[s+1]===0x4d&&b[s+2]===0x33&&b[s+3]===0x62))s++; // "PM3b"
+      if(s)this.buf=b.slice(s);
+      if(this.buf.length<12)return;
+      const d=new DataView(this.buf.buffer,this.buf.byteOffset),len=d.getUint16(4,true)&0x7fff;
+      if(len>4064){this.buf=this.buf.slice(4);continue;}
+      if(this.buf.length<12+len)return;
+      const m={status:d.getInt8(6),cmd:d.getUint16(8,true),data:this.buf.slice(10,10+len)};
+      this.buf=this.buf.slice(12+len);
+      if(m.cmd===CMD.DEBUG){log('pm3: '+clean(m.data.slice(2)));continue;}
+      const k=this.waits.findIndex(w=>w.cmd===m.cmd);
+      if(k>=0)this.waits.splice(k,1)[0].done(m);
+    }
+  }
+  wait(cmd,ms){ // resolves null on timeout
+    return new Promise(res=>{
+      const w={cmd,done:m=>{clearTimeout(t);res(m);}};
+      const t=ms?setTimeout(()=>{const k=this.waits.indexOf(w);if(k>=0)this.waits.splice(k,1);res(null);},ms):0;
+      this.waits.push(w);
+    });
+  }
+  send(cmd,data){if(!this.alive)throw new Error('The Proxmark3 is not connected.');return this.link.write(frame(cmd,data));}
+  async ask(cmd,data,ms){const p=this.wait(cmd,ms);await this.send(cmd,data);return p;}
+
+  async hello(){
+    await this.send(CMD.BREAK);            // ends a simulation left over from an earlier visit
+    await sleep(400);
+    const token=crypto.getRandomValues(new Uint8Array(16));
+    const r=await this.ask(CMD.PING,token,2500);
+    if(!r||hex(r.data)!==hex(token))throw new Error('The Proxmark3 did not answer. Unplug it, plug it back in and try again. It also needs current Iceman firmware.');
+    const v=await this.ask(CMD.VERSION,undefined,2500);
+    const m=v&&clean(v.data.slice(12)).match(/OS\.+\s*(.+)/);
+    this.version=m?m[1].trim():'unknown version';
+  }
+  async upload(img){
+    const c=await this.ask(CMD.CLEAR,undefined,4000);
+    if(!c)throw new Error('This firmware cannot emulate ISO 15693 tags. Update the Proxmark3 to current Iceman firmware.');
+    if(c.status!==OK)throw new Error('Could not prepare tag memory (code '+c.status+').');
+    for(let o=0;o<img.length;o+=256){
+      const part=img.slice(o,o+256),p=new Uint8Array(6+part.length),d=new DataView(p.buffer);
+      d.setUint32(0,o,true);d.setUint16(4,part.length,true);p.set(part,6);
+      await this.send(CMD.SET,p);
+      // Releases before late 2026 never acknowledge SET, so read the bytes back.
+      const g=await this.ask(CMD.GET,p.slice(0,6),3000);
+      if(!g||g.status!==OK||hex(g.data)!==hex(part))throw new Error('The tag data did not upload correctly. Try again.');
+    }
+  }
+  async startSim(){ // null once running, otherwise the reply that ended it
+    this.simEnd=this.wait(CMD.SIM,0);
+    await this.send(CMD.SIM,new Uint8Array([0,0,0,0,0,0,0,0,4]));
+    return Promise.race([this.simEnd.then(m=>m||{status:'disconnected'}),sleep(700).then(()=>null)]);
+  }
+  async stopSim(){
+    await this.send(CMD.BREAK);
+    const r=await Promise.race([this.simEnd,sleep(3500).then(()=>undefined)]);
+    if(r===undefined)throw new Error('The Proxmark3 did not stop. Press its button, or unplug it.');
+    return r;
+  }
+  // The tag struct grew on 29 Aug 2026 (page count became 16-bit). These bytes read
+  // as 8 pages in the old layout and 4104 in the new one, which it refuses.
+  async detect(){
+    const p=new Uint8Array(16);p[12]=4;p[13]=8;p[14]=0x10;
+    await this.upload(p);
+    const r=await this.startSim()||await this.stopSim();
+    if(!r)throw new Error('The Proxmark3 disconnected.');
+    if(r.status==='disconnected')throw new Error('The Proxmark3 disconnected.');
+    return r.status===EINVARG?5:4;
+  }
+}
+const clean=b=>new TextDecoder().decode(b).replace(/\x1b\[[0-9;]*m/g,'').replace(/\0/g,'').trim();
+
+/* ---------- Tag files ---------- */
+function parseNfc(text){
+  const f={};
+  for(const l of text.split(/\r?\n/)){if(!l||l[0]==='#')continue;const i=l.indexOf(':');if(i>0)f[l.slice(0,i).trim()]=l.slice(i+1).trim();}
+  const bytes=(k,n,def)=>{const v=f[k]??def;if(v===undefined||!/^[0-9a-f]{2}( [0-9a-f]{2})*$/i.test(v)||v.split(' ').length!==n)throw new Error('Not a usable Tonie file: "'+k+'" is missing or malformed.');return Uint8Array.from(v.split(' '),x=>parseInt(x,16));};
+  if(f['Filetype']!=='Flipper NFC device'||f['Device type']!=='SLIX')throw new Error('Not a Tonie file. It should be a Flipper .nfc file of type SLIX.');
+  if(f['Block Count']!=='8'||f['Block Size']!=='04')throw new Error('Not a Tonie file: expected 8 blocks of 4 bytes.');
+  const uid=bytes('UID',8);
+  if(uid[0]!==0xe0)throw new Error('Not a Tonie file: the UID should start with E0.');
+  return {uid,data:bytes('Data Content',32),dsfid:bytes('DSFID',1,'00')[0],afi:bytes('AFI',1,'00')[0],ic:bytes('IC Reference',1,'03')[0],
+    locks:bytes('Security Status',8,'00 00 00 00 00 00 00 00'),pwd:bytes('Password Privacy',4,'0F 0F 0F 0F'),
+    dsfidLock:f['Lock DSFID']==='true',afiLock:f['Lock AFI']==='true'};
+}
+// Byte-for-byte iso15_tag_t from include/iso15.h
+function buildImage(t,layout){
+  const L=layout===5?{size:2332,ic:15,locks:16,data:272,pwd:2322}:{size:2235,ic:14,locks:15,data:175,pwd:2225};
+  const m=new Uint8Array(L.size);
+  m.set([...t.uid].reverse(),0);
+  m[8]=t.dsfid;m[9]=+t.dsfidLock;m[10]=t.afi;m[11]=+t.afiLock;m[12]=4;m[13]=8;
+  m[L.ic]=t.ic;m.set(t.locks,L.locks);m.set(t.data,L.data);m.set(t.pwd,L.pwd);
+  return m;
+}
+
+/* ---------- App ---------- */
+const $=id=>document.getElementById(id);
+const RAW='https://raw.githubusercontent.com/';
+const INDEX=RAW+'L480/tonies/HEAD/data/tonies.json';
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('shelf.'+k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem('shelf.'+k,JSON.stringify(v));}catch{}}};
+let all=[],chosen=null,playing=null,pm3=null,busy=false,layout=0,lock=null;
+let recent=store.get('recent',[]);
+const lines=[];
+function log(s){lines.push(new Date().toTimeString().slice(0,8)+'  '+s);if(lines.length>300)lines.shift();$('log').textContent=lines.join('\n');}
+function fail(e){const m=e&&e.message||String(e);log('Error: '+m);$('note').textContent=m;$('note').hidden=false;scrollTo({top:0});}
+const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function peg(id){ // a plain peg figure, coloured from the name
+  let h=7;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  s.setAttribute('viewBox','0 0 34 38');s.setAttribute('class','peg');s.setAttribute('aria-hidden','true');
+  const mk=(n,a)=>{const e=document.createElementNS(s.namespaceURI,n);for(const k in a)e.setAttribute(k,a[k]);s.append(e);};
+  const hue=h%360;
+  mk('path',{d:'M5 34c0-11 4-17 12-17s12 6 12 17z',fill:`hsl(${hue} 58% 50%)`});
+  mk('circle',{cx:17,cy:11,r:8,fill:`hsl(${(hue+40)%360} 72% 74%)`});
+  mk('rect',{x:2,y:33,width:30,height:4,rx:2,fill:`hsl(${hue} 45% 36%)`});
+  return s;
+}
+
+function render(){
+  const words=fold($('q').value).split(/\s+/).filter(Boolean),lang=$('lang').value;
+  const hit=t=>(!lang||t.language===lang)&&words.every(w=>t.key.includes(w));
+  const found=all.filter(hit),groups=new Map();
+  if(!words.length){const r=recent.map(id=>all.find(t=>t.id===id)).filter(Boolean);if(r.length)groups.set('Recent',r);}
+  for(const t of found){const k=t.series||'Other';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);}
+  const out=document.createDocumentFragment();
+  for(const [name,items] of groups){
+    const sec=document.createElement('section'),h=document.createElement('h2'),ul=document.createElement('ul');
+    h.append(name+' ');
+    if(name!=='Recent'&&items.length>1){const n=document.createElement('small');n.textContent=items.length;h.append(n);}
+    for(const t of items){
+      const li=document.createElement('li'),b=document.createElement('button'),s=document.createElement('span');
+      b.className='row';b.dataset.id=t.id;b.setAttribute('aria-pressed',chosen?.id===t.id);
+      s.textContent=t.name;b.append(peg(t.id),s);b.onclick=()=>choose(t);li.append(b);ul.append(li);
+    }
+    sec.append(h,ul);out.append(sec);
+  }
+  if(all.length&&!found.length){const p=document.createElement('p');p.className='empty';p.textContent='No Tonie matches that. Try fewer words or another language.';out.append(p);}
+  $('list').replaceChildren(out);
+  if(all.length)$('count').textContent=found.length+(found.length===1?' Tonie':' Tonies');
+}
+function choose(t){chosen=t;$('note').hidden=true;document.querySelectorAll('.row').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===t.id));dock();}
+function dock(msg){
+  const on=!!pm3,live=!!playing,same=live&&chosen?.id===playing.id;
+  $('dock').classList.toggle('live',same);
+  $('conn').classList.toggle('on',on);$('conn').querySelector('span').textContent=on?'Connected':'Connect';$('conn').disabled=busy;
+  $('dpeg').replaceChildren(...(chosen?[peg(chosen.id)]:[]));
+  $('dname').textContent=chosen?chosen.name:'Pick a Tonie';
+  $('dstat').textContent=msg||(!chosen?'Tap one in the list to put it here.':same?'Emulating. Hold the antenna on top of the box.':live?'Still emulating '+playing.name:on?'Ready':'Plug in the Proxmark3 to start.');
+  $('go').hidden=same;$('go').disabled=busy||!chosen;
+  $('go').textContent=live?'Switch to this':on?'Start emulating':'Connect and start';
+  $('stop').hidden=!live;$('stop').disabled=busy;$('stop').style.flex=same?'1':'';
+  $('again').hidden=!same;$('again').disabled=busy;
+}
+async function run(fn){
+  if(busy)return;busy=true;$('note').hidden=true;dock();
+  try{await fn();}catch(e){if(e?.name==='NotFoundError')log('No device chosen');else fail(e);}
+  finally{busy=false;dock();}
+}
+
+function linkKind(){
+  const m=$('mode').value,usb='usb' in navigator,ser='serial' in navigator;
+  if(!isSecureContext)throw new Error('USB only works when this page is opened from an https:// address.');
+  if(m==='usb'&&usb)return UsbLink;
+  if(m==='serial'&&ser)return SerialLink;
+  if(m==='auto'){
+    if(/Android/i.test(navigator.userAgent))return usb?UsbLink:ser?SerialLink:none();
+    if(ser)return SerialLink;if(usb)return UsbLink;
+  }
+  return none();
+  function none(){throw new Error('This browser cannot talk to USB devices. Use Chrome on Android, or Chrome or Edge on a computer.');}
+}
+async function connect(quiet){
+  if(pm3)return true;
+  const Kind=linkKind();
+  let dev=await Kind.known();
+  if(!dev){if(quiet)return false;dev=await Kind.ask();}
+  dock('Connecting…');
+  const p=new Pm3(new Kind(dev));
+  try{await p.open();await p.hello();}
+  catch(e){
+    p.alive=false;await p.link.close();
+    if(['NetworkError','SecurityError','InvalidStateError'].includes(e.name))throw new Error('Could not open the Proxmark3. Close other apps using it, replug it, or change the USB connection in Settings.\n('+e.message+')');
+    throw e;
+  }
+  p.onclose=()=>{if(pm3!==p)return;pm3=null;playing=null;layout=0;awake(false);$('fw').textContent='No Proxmark3 connected.';dock('Proxmark3 disconnected');};
+  if(!p.alive)throw new Error('The Proxmark3 disconnected.');
+  pm3=p;layout=0;log('Connected: '+p.version);$('fw').textContent='Firmware: '+p.version;
+  return true;
+}
+async function loadTag(t){
+  if(t.text)return parseNfc(t.text);
+  const kept=store.get('tag.'+t.id);
+  if(kept)return parseNfc(kept);
+  const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+  const urls=[RAW+'nortakales/flipper-zero-tonies/master/'+enc(t.path.replace(/^data\/tonies\//,'')),RAW+'L480/tonies/HEAD/'+enc(t.path)];
+  let why;
+  for(const u of urls)try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);const s=await r.text(),tag=parseNfc(s);store.set('tag.'+t.id,s);return tag;}catch(e){why=e;log('Download failed: '+e.message);}
+  throw new Error('Could not download this Tonie. Check the internet connection.\n('+why.message+')');
+}
+async function halt(){if(!playing)return;playing=null;await pm3.stopSim();log('Stopped');awake(false);}
+async function start(t){
+  await connect();
+  dock('Getting '+t.name+'…');
+  const tag=await loadTag(t);
+  await halt();
+  const want=$('layout').value;
+  if(want!=='auto')layout=+want;
+  else if(!layout){dock('Checking firmware…');layout=await pm3.detect();log('Firmware uses memory layout v'+layout);}
+  dock('Loading…');
+  await pm3.upload(buildImage(tag,layout));
+  const bad=await pm3.startSim();
+  if(bad)throw new Error('The Proxmark3 would not start emulating (code '+bad.status+'). Check the memory layout in Settings.');
+  playing=t;log('Emulating '+t.name+'  '+hex(tag.uid));awake(true);
+  if(!t.text){recent=[t.id,...recent.filter(x=>x!==t.id)].slice(0,6);store.set('recent',recent);}
+  const p=pm3;p.simEnd.then(m=>{if(m&&pm3===p&&playing===t){playing=null;awake(false);log('Ended on the Proxmark3 (code '+m.status+')');dock('Stopped on the Proxmark3');}});
+}
+async function awake(on){
+  try{if(on&&!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>lock=null;if(!playing){await lock?.release();}}else if(!on&&lock)await lock.release();}catch{}
+}
+
+async function catalogue(force){
+  const use=d=>{all=d.map(t=>({...t,key:fold(t.name+' '+t.series+' '+t.language)}));
+    const langs=[...new Set(all.map(t=>t.language))],keep=store.get('lang',langs.includes('English')?'English':'');
+    $('lang').replaceChildren(new Option('All',''),...langs.map(l=>new Option(l,l)));$('lang').value=langs.includes(keep)?keep:'';render();};
+  const kept=store.get('index');
+  if(kept&&!force)use(kept.items);
+  if(kept&&!force&&Date.now()-kept.at<864e5)return;
+  try{
+    const r=await fetch(INDEX,{cache:force?'reload':'default'});if(!r.ok)throw new Error('HTTP '+r.status);
+    const items=(await r.json()).tonies.map(({id,name,series,language,path})=>({id,name,series,language,path}));
+    if(!items.length)throw new Error('empty list');
+    store.set('index',{at:Date.now(),items});use(items);log('Catalogue: '+items.length+' Tonies');
+  }catch(e){if(!all.length)$('count').textContent='Catalogue not loaded';if(force||!kept)fail(new Error('Could not load the Tonie list. Check the internet connection, then use Refresh catalogue in Settings.\n('+e.message+')'));}
+}
+
+$('conn').onclick=()=>run(async()=>{if(!pm3)return void await connect();await halt();const p=pm3;p.die();});
+$('go').onclick=()=>run(()=>start(chosen));
+$('stop').onclick=()=>run(halt);
+$('again').onclick=()=>run(async()=>{const t=playing;await halt();dock('Lifted. Putting it back in a moment…');await sleep(4000);await start(t);});
+$('q').oninput=render;
+$('lang').onchange=()=>{store.set('lang',$('lang').value);render();};
+$('more').onclick=()=>$('dlg').showModal();
+$('close').onclick=()=>$('dlg').close();
+$('mode').value=store.get('mode','auto');$('mode').onchange=()=>store.set('mode',$('mode').value);
+$('layout').value=store.get('layout','auto');$('layout').onchange=()=>{store.set('layout',$('layout').value);layout=0;};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(navigator.userAgent+'\n'+lines.join('\n'));$('copy').textContent='Copied';}catch{$('copy').textContent='Copy failed';}setTimeout(()=>$('copy').textContent='Copy log',1500);};
+$('refresh').onclick=()=>{for(const k of Object.keys(localStorage))if(k.startsWith('shelf.tag.'))localStorage.removeItem(k);$('dlg').close();catalogue(true);};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;$('dlg').close();try{const text=await f.text();parseNfc(text);choose({id:'file:'+f.name+Date.now(),name:f.name.replace(/\.nfc$/i,''),series:'',language:'',text});}catch(e){fail(e);}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&playing)awake(true);});
+if(navigator.usb)navigator.usb.addEventListener('disconnect',e=>{if(pm3&&pm3.link.dev===e.device)pm3.die();});
+dock();catalogue();
+run(async()=>{try{await connect(true);}catch(e){log('Not connected yet: '+e.message);}});
+</script>
+</body>
+</html>
