@@ -133,11 +133,13 @@ class UsbLink{
     const has=c=>d.configuration.interfaces.find(i=>i.alternates[0].interfaceClass===c);
     const ctl=has(2),dat=has(10);
     if(!dat) throw new Error('This USB device has no serial data interface.');
+    // Order matters on Android: claiming the control interface is what makes Chrome
+    // detach the system's cdc_acm driver, which otherwise keeps hold of the data one.
+    if(ctl) try{await d.claimInterface(ctl.interfaceNumber);}catch(e){log('Control interface not claimed: '+e.message);}
     await d.claimInterface(dat.interfaceNumber);
     const eps=dat.alternates[0].endpoints;
     this.i=eps.find(e=>e.direction==='in'); this.o=eps.find(e=>e.direction==='out');
     if(ctl) try{
-      await d.claimInterface(ctl.interfaceNumber);
       await d.controlTransferOut({requestType:'class',recipient:'interface',request:0x22,value:3,index:ctl.interfaceNumber}); // DTR+RTS
     }catch(e){log('Control line setup skipped: '+e.message);}
   }
